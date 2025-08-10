@@ -1,62 +1,94 @@
-from langchain_core.messages import HumanMessage
-from langchain_groq import ChatGroq  
-from langchain.tools import tool
-from langgraph.prebuilt import create_react_agent
+import streamlit as st
+import PyPDF2
+import io
+import os
+import requests
 from dotenv import load_dotenv
+
 
 load_dotenv()
 
-@tool
-def calculator(a: float, b: float) -> str:
-    """Useful for performing basic arithmetic calculations with numbers."""
-    return f"The sum of {a} and {b} is {a + b}"
+st.set_page_config(page_title="AI Resume Critiquer", page_icon="📃", layout="centered")
 
-@tool
-def say_hello(name: str) -> str:
-    """Useful for greeting the user."""
-    return f"Hello {name}, I hope you are well today."
+st.title("AI Resume Critiquer")
+st.markdown("Upload your resume and get AI-powered feedback tailored to your needs! ")
 
-def main():
-    model = ChatGroq(
-    model_name="llama3-70b-8192",  # ✅ Supported and high-quality model
-    temperature=0,
-)
+GROQ_API_KEY = os.getenv("GROQ_API_KEY")
+GROQ_API_BASE_URL = os.getenv("GROQ_API_BASE_URL", "https://api.groq.com/openai/v1")
 
-    tools = [calculator, say_hello]
+uploaded_file = st.file_uploader("Upload Your Resume (PDF or TXT)", type=["pdf", "txt"])
+job_role= st.text_input("Enter the job role")
 
-    # Create the agent with tools
-    agent_executor = create_react_agent(model, tools)
+analyze = st.button("Analyze Resume")
 
-    print("Welcome! I'm your AI assistant. Type 'quit' to exit.")
-    print("You can ask me to perform calculations or chat with me.")
+def extract_text_from_pdf(pdf_file):
+    pdf_reader = PyPDF2.PdfReader(pdf_file)
+    text = ""
+    for page in pdf_reader.pages:
+        text += page.extract_text() + "\n"
+        return text
 
-    while True:
-        user_input = input("\nYou: ").strip()
+
+def extract_text_from_file(uploaded_file):
+    if uploaded_file.type == "application/pdf":
+        return extract_text_from_pdf(io.BytesIO(uploaded_file.read()))
+    return uploaded_file.read().decode("utf-8")
+
+
+def query_groq(prompt, model="llama3-70b-8192"):
+    headers = {
+        "Authorization": f"Bearer {GROQ_API_KEY}",
+        "Content-Type": "application/json"
+    }
+    payload = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": "You are an expert resume reviewer with years of experience in HR and recruitment."},
+            {"role": "user", "content": prompt}
+        ],
+        "temperature": 0.7,
+        "max_tokens": 1000
+    }
+
+    response = requests.post(
+        f"{GROQ_API_BASE_URL}/chat/completions",
+        headers=headers,
+        json=payload
+    )
+
+    if response.status_code == 200:
+        return response.json()['choices'][0]['message']['content']
+    else:
+        return f"Error: {response.status_code} - {response.text}"
+
+if analyze and uploaded_file:
+    try:
+        file_content = extract_text_from_file(uploaded_file)
         
-        if user_input.lower() == "quit":
-            break
+        if not file_content.strip():
+            st.error("File does not have any content...")
+            st.stop()
+
+        prompt = f"""Please analyze this resume and provide constructive feedback. 
+        Focus on the following aspects:
+        1. Content clarity and impact
+        2. Skills presentation
+        3. Experience descriptions
+        4. Specific improvements for {job_role if job_role else 'general job applications'}
         
-        print("\nAssistant: ", end="")
-        try:
-            for chunk in agent_executor.stream({"messages": [HumanMessage(content=user_input)]}):
-                if "agent" in chunk and "messages" in chunk["agent"]:
-                    for message in chunk["agent"]["messages"]:
-                        print(message.content, end="")
-        except Exception as e:
-            print(f"\nError: {e}")
-        print()
+        Resume content:
+        {file_content}
+        
+        Please provide your analysis in a clear, structured format with specific recommendations."""
 
-if __name__ == "__main__":
-    main()
+        response_text = query_groq(prompt)
 
-
-            
-            
-
-
+        st.markdown("### Analysis Results")
+        st.markdown(response_text)
     
-    
-          
+    except Exception as e:
+        st.error(f"An error occurred: {str(e)}")  
+
 
 
 

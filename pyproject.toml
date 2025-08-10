@@ -1,12 +1,12 @@
 [project]
-name = "project1"
+name = "project2"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
-    "langchain>=0.3.27",
-    "langchain-openai>=0.3.28",
-    "langgraph>=0.6.2",
+    "groq>=0.31.0",
+    "pypdf2>=3.0.1",
     "python-dotenv>=1.1.1",
+    "streamlit>=1.48.0",
 ]
